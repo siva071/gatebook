@@ -1,6 +1,6 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { api, Login, noteOf, notify, statusOf, time, useLang, useSession } from '@/lib/ui';
+import { api, Login, noteOf, notify, statusOf, time, useFresh, useLang, useSession } from '@/lib/ui';
 
 export default function Owner() {
   const lang = useLang(), s = useSession('owner');
@@ -30,6 +30,7 @@ export default function Owner() {
     return () => clearInterval(id);
   }, [s.me]);
 
+  useFresh(false);
   if (s.me === undefined) return null;
   if (!s.me) return <Login role="owner" onDone={s.refresh} lang={lang} />;
   const decide = async (id, decision) => { try { await api(`/api/visits/${id}`, 'PATCH', { decision }); await load(); } catch (x) { await load(); setError(e(x.message)); } };

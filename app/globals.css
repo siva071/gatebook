@@ -62,3 +62,4 @@ dialog{border:0;border-radius:14px;padding:0;width:min(480px,calc(100vw - 24px))
 .hello .thumb{margin-bottom:24px;gap:24px}.hello .thumb img{width:min(260px,38vw);height:auto;aspect-ratio:4/3;border-radius:14px}.hello h1{margin:0}.hello p{font-size:1.35rem;margin:0}
 .gate>.standby{flex:1;flex-direction:column;justify-content:center;text-align:center;gap:14px}.gate>.standby .view{width:min(640px,100%)}.gate .doors{flex:none;grid-template-columns:repeat(3,1fr);gap:12px}.gate .door{min-height:92px;padding:14px;align-items:center;justify-content:center;text-align:center}.gate .door b{font-size:clamp(1.05rem,3.2vw,1.7rem)}.own{background:var(--card);border:2px solid var(--green)!important}
 .standby .view video{max-height:56vh}.flats{display:flex;flex-wrap:wrap;gap:12px}.flats .pick{min-width:110px;flex:1}.dots{font-size:2rem;letter-spacing:.3em}.full .slip{min-width:240px}
+.standby .acts{flex-wrap:wrap;justify-content:center}

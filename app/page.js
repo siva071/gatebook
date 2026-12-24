@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { api, Login, useLang, useSession } from '@/lib/ui';
+import { api, Login, useFresh, useLang, useSession } from '@/lib/ui';
+import { cameras, nextCamera, openCamera } from '@/lib/camera';
 import { watchFace } from '@/lib/face';
 import { canListen, hush, listen, say } from '@/lib/voice';
 import * as parse from '@/lib/parse';
@@ -36,6 +37,8 @@ export default function Gate() {
     const id = setTimeout(home, view === 'bye' ? 5000 : 8000);
     return () => clearTimeout(id);
   }, [view]);
+
+  useFresh(view === 'home');
 
   if (s.me === undefined) return null;
   if (!s.me) return <Login role="gate" onDone={s.refresh} lang={lang} />;
@@ -109,31 +112,42 @@ function Keys({ t, press }) {
 
 // Always watching at the gate: starts by itself when someone stands in front of the camera.
 function Standby({ t, fresh, onFace }) {
-  const video = useRef(null), [on, setOn] = useState(null), [seen, setSeen] = useState(false), [hint, setHint] = useState('ready');
-  // Browsers only allow sound after the page was touched once.
-  useEffect(() => { setOn(navigator.userActivation?.hasBeenActive ?? true); }, []);
+  const video = useRef(null), [state, setState] = useState('starting'), [turn, setTurn] = useState(0), [hint, setHint] = useState('ready'), [many, setMany] = useState(false), [silent, setSilent] = useState(false);
+  // Browsers allow sound only after the page was touched once. The camera works without that.
   useEffect(() => {
-    if (!on) return;
+    if (navigator.userActivation?.hasBeenActive ?? true) return;
+    setSilent(true);
+    const ok = () => setSilent(false);
+    addEventListener('pointerup', ok, { once: true });
+    return () => removeEventListener('pointerup', ok);
+  }, []);
+  useEffect(() => {
     let stream, lock, gone = false;
+    setState('starting');
     (async () => {
       try {
-        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } } });
+        stream = await openCamera();
         if (gone) return stream.getTracks().forEach((x) => x.stop());
         video.current.srcObject = stream;
+        // Unplugged, or taken by the system: start again.
+        stream.getVideoTracks()[0].onended = () => { if (!gone) setTimeout(() => setTurn((n) => n + 1), 2000); };
+        setMany((await cameras()).length > 1);
         lock = await navigator.wakeLock?.request('screen').catch(() => null);
         if (gone) lock?.release();
-      } catch { if (!gone) setOn('off'); }
+      } catch (x) { if (!gone) setState(x?.name === 'NotAllowedError' ? 'denied' : 'none'); }
     })();
     return () => { gone = true; stream?.getTracks().forEach((x) => x.stop()); lock?.release(); };
-  }, [on]);
+  }, [turn]);
   useEffect(() => {
-    if (!seen) return;
+    if (state !== 'on') return;
     const v = video.current;
     return watchFace(v, setHint, () => onFace(toJpeg(v, v.videoWidth, v.videoHeight)), fresh);
-  }, [seen]);
-  if (on === null || on === 'off') return on ? <p className="note">{t('noCam')}</p> : null;
-  if (!on) return <button className="arm" onClick={() => setOn(true)}>{t('startAuto')}</button>;
-  return <div className="standby"><div className={`view ${hint}`}><video ref={video} autoPlay playsInline muted onLoadedData={() => setSeen(true)} /></div><p role="status">{t(['ready', 'look', 'manual'].includes(hint) ? 'standHere' : `h_${hint}`)}</p></div>;
+  }, [state]);
+  const swap = async () => { await nextCamera(video.current?.srcObject); setTurn(turn + 1); };
+  if (state === 'denied' || state === 'none') return <div className="standby"><p role="status">{t(state === 'denied' ? 'camDenied' : 'camBusy')}</p><button className="primary" onClick={() => setTurn(turn + 1)}>{t('camRetry')}</button>{many && <button onClick={swap}>{t('camSwap')}</button>}</div>;
+  return <div className="standby"><div className={`view ${hint}`}><video ref={video} autoPlay playsInline muted onLoadedData={() => setState('on')} /></div>
+    <p role="status">{t(state !== 'on' ? 'camWait' : ['ready', 'look', 'manual'].includes(hint) ? 'standHere' : `h_${hint}`)}</p>
+    {(many || silent) && <div className="acts">{silent && <button>{t('soundOn')}</button>}{many && <button onClick={swap}>{t('camSwap')}</button>}</div>}</div>;
 }
 
 // Asks whether the person is coming in or going out.
@@ -345,7 +359,7 @@ function Camera({ t, lang, onPhoto, onSkip }) {
     setState('starting');
     (async () => {
       try {
-        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } } });
+        stream = await openCamera();
         if (gone) return stop();
         video.current.srcObject = stream;
       } catch (x) { if (!gone) setState(x?.name === 'NotAllowedError' ? 'denied' : 'none'); }

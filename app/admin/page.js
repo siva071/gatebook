@@ -1,6 +1,6 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { api, clock, istDay, Login, noteOf, notify, statusOf, stay, time, useLang, useSession } from '@/lib/ui';
+import { api, clock, istDay, Login, noteOf, notify, statusOf, stay, time, useFresh, useLang, useSession } from '@/lib/ui';
 
 const TABS = ['today', 'visitorsTab', 'flats', 'settings'];
 
@@ -24,6 +24,7 @@ export default function Admin() {
     return () => clearInterval(id);
   }, [s.me, lang.lang]);
 
+  useFresh(false);
   if (s.me === undefined) return null;
   if (!s.me) return <Login role="admin" onDone={s.refresh} lang={lang} />;
   const go = (k) => { setTab(k); setError(''); };
