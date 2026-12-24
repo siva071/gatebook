@@ -1,23 +1,25 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { api, Login, statusOf, time, useLang, useSession } from '@/lib/ui';
+import { api, Login, noteOf, notify, statusOf, time, useLang, useSession } from '@/lib/ui';
 
 export default function Owner() {
   const lang = useLang(), s = useSession('owner');
   const { t, e, why, Toggle } = lang;
   const [visits, setVisits] = useState([]), [error, setError] = useState(''), [perm, setPerm] = useState('granted');
-  const seen = useRef(new Set());
+  const seen = useRef(new Set()), loaded = useRef(false);
   useEffect(() => { setPerm('Notification' in window ? Notification.permission : 'unsupported'); }, []);
 
   const load = useCallback(async () => {
     try {
       const rows = await api('/api/visits');
-      for (const v of rows) if (v.status === 'pending' && !seen.current.has(v.id)) {
+      const first = seen.current.size === 0 && !loaded.current;
+      for (const v of rows) if (['pending', 'approved'].includes(v.status) && !seen.current.has(v.id)) {
         seen.current.add(v.id);
+        if (first && v.status !== 'pending') continue;
         navigator.vibrate?.([200, 100, 200]);
-        // Android Chrome does not allow this constructor; the page itself still updates.
-        try { if (Notification.permission === 'granted') new Notification(`${v.name}: ${t('atGate')}`, { body: why(v.purpose) }); } catch {}
+        notify(`${v.name}: ${t(v.status === 'pending' ? 'atGate' : 'entered')}`, noteOf(v, s.me.number, lang.lang, why));
       }
+      loaded.current = true;
       setVisits(rows); setError('');
     } catch (x) { x.message === 'login' ? s.expired() : setError(e(x.message)); }
   }, [t]);
@@ -43,7 +45,7 @@ export default function Owner() {
         <div className="pair"><button className="primary" onClick={() => decide(v.id, 'approved')}>{t('approve')}</button><button className="danger" onClick={() => decide(v.id, 'denied')}>{t('deny')}</button></div>
       </section>)}</div>
     {perm === 'default' && <button onClick={async () => setPerm(await Notification.requestPermission())}>{t('alerts')}</button>}
-    {old.length > 0 && <><h2>{t('history')}</h2><ul className="log">{old.map((v) => <li key={v.id}><div><b>{v.name}</b><small>{why(v.purpose)}</small></div>
-      <div><span className={`tag ${statusOf(v)}`}>{t(statusOf(v))}</span><small>{v.in_at ? `${time(v.in_at)} → ${time(v.out_at)}` : time(v.requested_at)}</small></div></li>)}</ul></>}
+    {old.length > 0 && <><h2>{t('history')}</h2><ul className="log">{old.map((v) => <li key={v.id}><div className="who">{v.has_photo && <img src={`/api/visits/${v.id}/photo`} alt="" loading="lazy" />}<div><b>{v.name}</b><small>{noteOf(v, s.me.number, lang.lang, why)}</small></div></div>
+      <span className={`tag ${statusOf(v)}`}>{t(statusOf(v))}</span></li>)}</ul></>}
   </main>;
 }

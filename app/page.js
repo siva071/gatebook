@@ -1,6 +1,9 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { api, Login, useLang, useSession } from '@/lib/ui';
+import { watchFace } from '@/lib/face';
+import { canListen, hush, listen, say } from '@/lib/voice';
+import * as parse from '@/lib/parse';
 
 export default function Gate() {
   const lang = useLang(), s = useSession('gate');
@@ -46,36 +49,87 @@ export default function Gate() {
     </div></main>;
   return <main className="narrow">
     <div className="bar"><button className="link" onClick={home}>{t('back')}</button>{Toggle}</div>
-    {view === 'in' ? <InForm t={t} e={e} onSent={(id) => { setVisit(id); setView('waiting'); }} /> : <OutForm t={t} e={e} onDone={() => setView('bye')} />}
+    {view === 'in' ? <InForm t={t} e={e} lang={lang.lang} onSent={(r) => { setVisit(r.id); setView(r.status === 'approved' ? 'approved' : 'waiting'); }} /> : <OutForm t={t} e={e} onDone={() => setView('bye')} />}
   </main>;
 }
 
-// Step 1: camera and photo. Step 2: the visitor's details.
-function InForm({ t, e, onSent }) {
-  const [flats, setFlats] = useState([]), [photo, setPhoto] = useState(null), [step, setStep] = useState(1), [purpose, setPurpose] = useState('guest');
-  const [error, setError] = useState(''), [busy, setBusy] = useState(false);
-  useEffect(() => { api('/api/flats').then(setFlats, (x) => setError(e(x.message))); }, []);
+// Step 1: camera and photo. Step 2: the visitor's details, asked aloud and filled in by voice or by hand.
+function InForm({ t, e, lang, onSent }) {
+  const [flats, setFlats] = useState(null), [photo, setPhoto] = useState(null), [step, setStep] = useState(1);
+  const [v, setV] = useState({ flatId: '', name: '', phone: '', purpose: 'guest', reason: '' });
+  const [error, setError] = useState(''), [busy, setBusy] = useState(false), [asking, setAsking] = useState(null), [note, setNote] = useState('');
+  const run = useRef(null), [left, setLeft] = useState(0);
+  const put = (x) => setV((old) => ({ ...old, ...x }));
+  const quiet = () => { run.current?.abort(); run.current = null; hush(); setAsking(null); setLeft(0); };
+  const byHand = (x) => { if (run.current) quiet(); put(x); };
+
+  useEffect(() => { api('/api/flats').then(setFlats, (x) => setError(e(x.message))); return () => { run.current?.abort(); hush(); }; }, []);
+  useEffect(() => { if (step === 2 && flats) talk(); }, [step, !!flats]);
+
+  // Asks each question aloud, listens, fills the box, then reads everything back.
+  async function talk() {
+    quiet(); setNote('');
+    if (!canListen()) { setNote(t('noVoice')); say(t('sayType'), lang); return; }
+    const ctl = (run.current = new AbortController()), off = () => ctl.signal.aborted;
+    const got = {};
+    const ask = async (field, question, read) => {
+      for (let i = 0; i < 2; i++) {
+        setAsking({ field, on: false });
+        await say(i ? `${t('sayAgain')} ${question}` : question, lang);
+        if (off()) return;
+        setAsking({ field, on: true });
+        const guesses = await listen(lang, ctl.signal);
+        if (off()) return;
+        for (const g of guesses) { const r = read(g); if (r) return r; }
+      }
+    };
+    try {
+      const room = await ask('room', t('askRoom'), (g) => parse.room(g, flats));
+      if (off()) return; if (room) { got.room = room.number; put({ flatId: String(room.id) }); }
+      const name = await ask('name', t('askName'), parse.name);
+      if (off()) return; if (name) { got.name = name; put({ name }); }
+      const phone = await ask('phone', t('askPhone'), parse.phone);
+      if (off()) return; if (phone) { got.phone = phone; put({ phone }); }
+      const why = await ask('purpose', t('askWhy'), parse.purpose);
+      if (off()) return; if (why) { got.why = why.reason || t(why.purpose); put(why); }
+      setAsking(null);
+      const all = got.room && got.name && got.phone && got.why;
+      await say(all ? `${t('room')} ${[...got.room].join(' ')}. ${t('name')}, ${got.name}. ${t('phone')}, ${[...got.phone].join(' ')}. ${t('purpose')}, ${got.why}. ${t('sayConfirm')}` : t('sayMissing'), lang);
+      // Saved by itself after a few seconds, unless the visitor touches the screen.
+      for (let n = 5; all && n > 0; n--) {
+        if (off()) return;
+        setLeft(n); await new Promise((r) => setTimeout(r, 1000));
+      }
+      if (off()) return;
+      run.current = null; setLeft(0);
+      if (all) form.current?.requestSubmit();
+    } catch { if (!off()) { quiet(); setNote(t('micBlocked')); } }
+  }
+
+  const form = useRef(null);
   const submit = async (ev) => {
-    ev.preventDefault(); setError(''); setBusy(true);
-    const f = Object.fromEntries(new FormData(ev.currentTarget));
-    try { onSent((await api('/api/visits', 'POST', { ...f, purpose: purpose === 'other' ? f.reason : purpose, photo })).id); } catch (x) { setError(e(x.message)); setBusy(false); }
+    ev.preventDefault(); quiet(); setError(''); setBusy(true);
+    try { onSent(await api('/api/visits', 'POST', { flatId: v.flatId, name: v.name, phone: v.phone, purpose: v.purpose === 'other' ? v.reason : v.purpose, photo })); } catch (x) { setError(e(x.message)); setBusy(false); }
   };
   if (step === 1) return <section className="step">
     <h1>{t('photoFirst')}</h1>
-    <Camera t={t} photo={photo} setPhoto={setPhoto} onSkip={() => setStep(2)} />
-    {photo && <button className="primary" onClick={() => setStep(2)}>{t('next')}</button>}
+    <Camera t={t} lang={lang} onPhoto={(p) => { setPhoto(p); setStep(2); }} onSkip={() => setStep(2)} />
     <p className="error" role="alert">{error}</p>
   </section>;
-  return <form onSubmit={submit} autoComplete="off">
+  const lit = (f) => (asking?.field === f ? 'asking' : undefined);
+  return <form ref={form} onSubmit={submit} onPointerDown={() => { if (left) quiet(); }} autoComplete="off">
     <h1>{t('details')}</h1>
-    {photo && <div className="thumb"><img src={photo} alt="" /><button type="button" onClick={() => { setPhoto(null); setStep(1); }}>{t('retake')}</button></div>}
-    <label>{t('room')}<select name="flatId" required defaultValue=""><option value="" disabled>{t('pick')}</option>{flats.map((f) => <option key={f.id} value={f.id}>{f.number}</option>)}</select></label>
-    <label>{t('name')}<input name="name" required maxLength={80} /></label>
-    <label>{t('phone')}<input name="phone" type="tel" inputMode="numeric" required /></label>
-    <fieldset><legend>{t('purpose')}</legend>{['guest', 'delivery', 'service', 'other'].map((p) => <label key={p} className="chip"><input type="radio" name="kind" value={p} checked={purpose === p} onChange={() => setPurpose(p)} /><span>{t(p)}</span></label>)}</fieldset>
-    {purpose === 'other' && <label>{t('reason')}<input name="reason" required maxLength={60} autoFocus /></label>}
+    {photo && <div className="thumb"><img src={photo} alt="" /><button type="button" onClick={() => { quiet(); setPhoto(null); setStep(1); }}>{t('retake')}</button></div>}
+    {asking ? <div className="mic" role="status"><b>{t(asking.on ? 'listening' : 'speaking')}</b><button type="button" onClick={quiet}>{t('typeInstead')}</button></div>
+      : <><p className="note" role="status">{note}</p>{canListen() && <button type="button" onClick={talk}>{t('voiceStart')}</button>}</>}
+    <label className={lit('room')}>{t('room')}<select name="flatId" required value={v.flatId} onChange={(ev) => byHand({ flatId: ev.target.value })}><option value="" disabled>{t('pick')}</option>{(flats ?? []).map((f) => <option key={f.id} value={f.id}>{f.number}</option>)}</select></label>
+    <label className={lit('name')}>{t('name')}<input name="name" required maxLength={80} value={v.name} onChange={(ev) => byHand({ name: ev.target.value })} /></label>
+    <label className={lit('phone')}>{t('phone')}<input name="phone" type="tel" inputMode="numeric" required value={v.phone} onChange={(ev) => byHand({ phone: ev.target.value })} /></label>
+    <fieldset className={lit('purpose')}><legend>{t('purpose')}</legend>{['guest', 'delivery', 'service', 'other'].map((p) => <label key={p} className="chip"><input type="radio" name="kind" value={p} checked={v.purpose === p} onChange={() => byHand({ purpose: p })} /><span>{t(p)}</span></label>)}</fieldset>
+    {v.purpose === 'other' && <label>{t('reason')}<input name="reason" required maxLength={60} value={v.reason} onChange={(ev) => byHand({ reason: ev.target.value })} /></label>}
+    {left > 0 && <p className="hint" role="status">{t('saving')}</p>}
     <p className="error" role="alert">{error}</p>
-    <button className="primary" disabled={busy}>{t('ask')}</button>
+    <button className="primary" disabled={busy}>{t('send')}{left > 0 && ` (${left})`}</button>
   </form>;
 }
 
@@ -98,8 +152,10 @@ function toJpeg(src, w, h) {
   return c.toDataURL('image/jpeg', 0.75);
 }
 
-function Camera({ t, photo, setPhoto, onSkip }) {
-  const video = useRef(null), [state, setState] = useState('starting'), [turn, setTurn] = useState(0); // starting | on | denied | none
+// Takes the photo by itself once a whole face is in view and still. The button stays as a fallback.
+function Camera({ t, lang, onPhoto, onSkip }) {
+  const video = useRef(null), [state, setState] = useState('starting'), [turn, setTurn] = useState(0), [hint, setHint] = useState('look'); // starting | on | denied | none
+  const sent = useRef(false);
   useEffect(() => {
     let stream, gone = false;
     const stop = () => stream?.getTracks().forEach((x) => x.stop());
@@ -113,12 +169,16 @@ function Camera({ t, photo, setPhoto, onSkip }) {
     })();
     return () => { gone = true; stop(); };
   }, [turn]);
-  const snap = () => { const v = video.current; if (v.videoWidth) setPhoto(toJpeg(v, v.videoWidth, v.videoHeight)); };
+  const snap = () => { const v = video.current; if (sent.current || !v?.videoWidth) return; sent.current = true; hush(); onPhoto(toJpeg(v, v.videoWidth, v.videoHeight)); };
+  useEffect(() => {
+    if (state !== 'on') return;
+    say(t('sayLook'), lang);
+    return watchFace(video.current, setHint, snap);
+  }, [state]);
   const fromFile = async (ev) => {
     const file = ev.target.files?.[0]; if (!file) return;
-    try { const img = await createImageBitmap(file); setPhoto(toJpeg(img, img.width, img.height)); } catch { setState('none'); }
+    try { const img = await createImageBitmap(file); onPhoto(toJpeg(img, img.width, img.height)); } catch { setState('none'); }
   };
-  if (photo) return <div className="camera"><img src={photo} alt="" /><button type="button" onClick={() => { setPhoto(null); setTurn(turn + 1); }}>{t('retake')}</button></div>;
   if (state === 'denied' || state === 'none') return <div className="camera">
     <p className="note">{t(state === 'denied' ? 'camDenied' : 'noCam')}</p>
     <button type="button" onClick={() => setTurn(turn + 1)}>{t('camRetry')}</button>
@@ -126,6 +186,7 @@ function Camera({ t, photo, setPhoto, onSkip }) {
     <button type="button" className="link" onClick={onSkip}>{t('noPhoto')}</button>
   </div>;
   return <div className="camera">
-    <video ref={video} autoPlay playsInline muted onLoadedData={() => setState('on')} />
-    <button type="button" className="primary" disabled={state !== 'on'} onClick={snap}>{t(state === 'on' ? 'photo' : 'camWait')}</button></div>;
+    <div className={`view ${state === 'on' ? hint : ''}`}><video ref={video} autoPlay playsInline muted onLoadedData={() => setState('on')} /></div>
+    <p className="hint" role="status">{t(state === 'on' ? `h_${hint}` : 'camWait')}</p>
+    <button type="button" className="shoot" disabled={state !== 'on'} onClick={snap}>{t('photo')}</button></div>;
 }

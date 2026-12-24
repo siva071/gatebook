@@ -2,9 +2,11 @@
 
 An apartment gate register that works without a watchman. Next.js + PostgreSQL.
 
-- `/` gate tablet: the visitor takes a photo, then gives room number, name, phone and reason. On leaving they enter their phone number.
-- `/owner` resident: sees who is at the gate and lets them in or not. A request closes after 5 minutes without an answer.
-- `/admin` register with photo, reason, in and out times, filters and CSV download; add rooms and reset PINs.
+- `/` gate tablet: takes the visitor's photo by itself once a whole face is in view, asks aloud for room, name, phone and reason, fills in the answers, reads them back and saves. On leaving, the visitor enters their phone number.
+- `/owner` resident: a short note about each visitor. When approval is required, also lets them in or not.
+- `/admin` latest visit note, register with photo, reason, in and out times, filters and CSV; rooms, PINs and the entry setting.
+
+Entry is given as soon as the details are saved. To require the resident's approval instead, tick the setting on the Flats tab.
 
 The app opens in English. The button at the top right switches to Telugu.
 
@@ -35,6 +37,8 @@ With `DATABASE_URL` empty, a local PostgreSQL (PGlite) runs from the `.data` fol
 ## Before using it at a real gate
 
 - The camera needs HTTPS. Vercel provides it. On your own server, also set `COOKIE_SECURE=1`.
-- Residents see a visitor only while their page is open. There is no notification to a closed phone yet.
-- The gate lock is not connected. The in time is when the resident approved.
+- Automatic entry lets in anyone who fills in the details. Nothing they say is verified.
+- Face detection runs on the tablet and does not recognise people. Speech is turned into text by the browser maker's service, so it needs internet and Chrome or Edge.
+- Notes reach residents and the admin only while their page is open. There is no notification to a closed phone yet.
+- The gate lock is not connected. The in time is when entry was given.
 - Photos and phone numbers are stored. Tell visitors, and decide how long to keep them.
