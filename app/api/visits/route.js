@@ -1,0 +1,30 @@
+import { q, STATUS } from '@/lib/db';
+import { register } from '@/lib/register';
+import { err, readJson, session } from '@/lib/auth';
+
+const PURPOSES = ['guest', 'delivery', 'service', 'other'];
+
+export async function GET(req) {
+  if (new URL(req.url).searchParams.get('as') === 'admin') {
+    return (await session('admin')) ? Response.json(await register(req.url, 500)) : err(401, 'login');
+  }
+  const s = await session('owner');
+  if (!s) return err(401, 'login');
+  return Response.json(await q(`SELECT v.id, v.name, v.phone, v.purpose, ${STATUS} AS status, v.requested_at, v.in_at, v.out_at,
+    v.photo IS NOT NULL AS has_photo FROM visits v WHERE v.flat_id=$1 ORDER BY v.requested_at DESC LIMIT 30`, [s.flatId]));
+}
+
+export async function POST(req) {
+  if (!(await session('gate'))) return err(401, 'login');
+  const b = await readJson(req);
+  const name = String(b.name ?? '').trim().slice(0, 80);
+  const phone = String(b.phone ?? '').replace(/\D/g, '').slice(-10);
+  if (!name) return err(400, 'name');
+  if (!/^[6-9]\d{9}$/.test(phone)) return err(400, 'phone');
+  if (!PURPOSES.includes(b.purpose)) return err(400, 'missing');
+  const photo = b.photo || null;
+  if (photo && (typeof photo !== 'string' || photo.length > 300000 || !/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(photo))) return err(400, 'photo');
+  const [row] = await q(`INSERT INTO visits (flat_id, name, phone, purpose, photo)
+    SELECT id, $2, $3, $4, $5 FROM flats WHERE id=$1 AND active RETURNING id`, [Number(b.flatId) || 0, name, phone, b.purpose, photo]);
+  return row ? Response.json(row, { status: 201 }) : err(400, 'flat');
+}
