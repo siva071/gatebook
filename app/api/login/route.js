@@ -6,7 +6,7 @@ export async function GET(req) {
   if (!['gate', 'owner', 'admin'].includes(role)) return err(400, 'bad_role');
   const s = await session(role);
   if (s && role === 'admin') return Response.json({ gatePin: await gatePin() });
-  return s ? Response.json({ number: s.number, resident: s.resident }) : err(401, 'login');
+  return Response.json(s ? { number: s.number, resident: s.resident } : null);
 }
 
 export async function POST(req) {
@@ -19,11 +19,12 @@ export async function POST(req) {
     [row] = await q('SELECT * FROM flats WHERE number=$1 AND active', [number]);
     if (!row) return err(401, 'wrong');
     if (!(await allowTry(key))) return err(429, 'locked');
-    ok = checkPin(secret, row.pin_hash);
+    ok = checkPin(String(secret).trim(), row.pin_hash);
   } else {
     if (!(await allowTry(key))) return err(429, 'locked');
-    const want = role === 'gate' ? await gatePin() : process.env.ADMIN_PASSWORD;
-    ok = want && await same(secret, want);
+    const want = (role === 'gate' ? await gatePin() : process.env.ADMIN_PASSWORD ?? '').trim();
+    if (!want) return err(503, 'not_set');
+    ok = await same(String(secret).trim(), want);
   }
   if (!ok) return err(401, 'wrong');
   await cleared(key);
