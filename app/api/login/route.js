@@ -4,7 +4,13 @@ import { allowTry, checkPin, cleared, endSession, err, gatePin, readJson, same, 
 export async function GET(req) {
   const role = new URL(req.url).searchParams.get('role');
   if (!['gate', 'owner', 'admin'].includes(role)) return err(400, 'bad_role');
-  const s = await session(role);
+  let s = await session(role);
+  // Where the admin is already logged in, the gate screen opens without a PIN, and any lock is lifted.
+  if (!s && role === 'gate' && await session('admin')) {
+    await cleared('gate');
+    await startSession('gate');
+    s = { role };
+  }
   if (s && role === 'admin') return Response.json({ gatePin: await gatePin() });
   return Response.json(s ? { number: s.number, resident: s.resident } : null);
 }
@@ -13,6 +19,7 @@ export async function POST(req) {
   const { role, flat, secret } = await readJson(req);
   // A logged-in admin may open the gate screen on this device without the gate PIN.
   if (role === 'gate' && !secret && await session('admin')) {
+    await cleared('gate');
     await startSession('gate');
     return Response.json({ ok: true });
   }
