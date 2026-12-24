@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { api, Login, time, useLang, useSession } from '@/lib/ui';
+import { api, Login, useLang, useSession } from '@/lib/ui';
 import { watchFace } from '@/lib/face';
 import { canListen, hush, listen, say } from '@/lib/voice';
 import * as parse from '@/lib/parse';
@@ -10,14 +10,21 @@ export default function Gate() {
   const { t, e, Toggle } = lang;
   const [view, setView] = useState('home'); // home | in | out | waiting | approved | denied | expired | bye
   const [visit, setVisit] = useState(null), [slip, setSlip] = useState(null);
-  const home = () => { setView('home'); setVisit(null); };
+  const [shot, setShot] = useState(null), used = useRef(false);
+  const home = () => { used.current = true; setView('home'); setVisit(null); setShot(null); };
+  // The answer is also spoken.
+  useEffect(() => {
+    if (view === 'approved') say(t('sayGranted'), lang.lang);
+    if (view === 'denied' || view === 'noflat') say(t('sayDenied'), lang.lang);
+    if (view === 'expired') say(t('expiredT'), lang.lang);
+  }, [view]);
   // Opened from the admin page: go straight to a new visitor.
   useEffect(() => { if (new URLSearchParams(location.search).get('new')) { setView('in'); history.replaceState(null, '', '/'); } }, []);
 
   useEffect(() => {
     if (view !== 'waiting' || !visit) return;
     const id = setInterval(async () => {
-      try { const { status, in_at } = await api(`/api/visits/${visit}`); if (in_at) setSlip((x) => ({ ...x, in_at })); if (status !== 'pending') setView(status === 'cancelled' ? 'home' : status); }
+      try { const { status } = await api(`/api/visits/${visit}`); if (status !== 'pending') setView(status === 'cancelled' ? 'home' : status); }
       catch (x) { if (x.message === 'login') s.expired(); }
     }, 2000);
     return () => clearInterval(id);
@@ -25,7 +32,7 @@ export default function Gate() {
 
   // Return to the start screen for the next visitor.
   useEffect(() => {
-    if (!['approved', 'denied', 'expired', 'bye'].includes(view)) return;
+    if (!['approved', 'denied', 'noflat', 'expired', 'bye'].includes(view)) return;
     const id = setTimeout(home, view === 'bye' ? 5000 : 8000);
     return () => clearTimeout(id);
   }, [view]);
@@ -35,27 +42,129 @@ export default function Gate() {
   const cancel = () => { api(`/api/visits/${visit}`, 'PATCH', { decision: 'cancelled' }).catch(() => {}); home(); };
   const result = (tone, title, sub) => <main className={`full ${tone}`} role="status"><h1>{t(title)}</h1><p>{t(sub)}</p><button onClick={home}>{t('done')}</button></main>;
 
-  if (view === 'approved') return <main className="full go" role="status"><h1>{t('approvedT')}</h1><p className="slip"><b>{slip?.line}</b>{t('in')}: {time(slip?.in_at)}</p><p>{t('approvedS')}</p><button onClick={home}>{t('done')}</button></main>;
+  if (view === 'approved') return <main className="full go" role="status"><h1>{t('approvedT')}</h1><p className="slip"><b>{slip?.line}</b></p>{!slip?.resident && <p>{t('approvedS')}</p>}<button onClick={home}>{t('done')}</button></main>;
   if (view === 'denied') return result('stop', 'deniedT', 'callS');
+  if (view === 'noflat') return result('stop', 'deniedT', 'noFlatS');
+  if (view === 'hello') return <Hello t={t} lang={lang.lang} photo={shot} go={setView} home={home} />;
   if (view === 'expired') return result('stop', 'expiredT', 'callS');
-  if (view === 'bye') return <main className="full go" role="status"><h1>{t('bye')}</h1><p className="slip"><b>{slip?.name}</b>{t('out')}: {time(slip?.out_at)}</p><button onClick={home}>{t('done')}</button></main>;
+  if (view === 'bye') return <main className="full go" role="status"><h1>{t('bye')}</h1><p className="slip"><b>{slip?.name}</b></p><button onClick={home}>{t('done')}</button></main>;
+  if (view === 'resident' || view === 'residentOut') return <main className="narrow"><div className="bar"><button className="link" onClick={home}>{t('back')}</button>{Toggle}</div>
+    <Resident t={t} e={e} lang={lang.lang} way={view === 'resident' ? 'in' : 'out'} photo={shot} onIdle={home} onNoFlat={() => setView('noflat')} onDone={(x) => { setSlip({ resident: true, line: `${t("flat")} ${x.flat}`, name: `${t("flat")} ${x.flat}` }); setView(view === 'resident' ? 'approved' : 'bye'); }} /></main>;
   if (view === 'waiting') return <main className="full wait" role="status"><h1>{t('waiting')}</h1><p>{t('waitSub')}</p><div className="pulse" /><button onClick={cancel}>{t('cancel')}</button></main>;
   if (view === 'home') return <main className="gate">
     <div className="bar"><b className="brand">GateBook</b>{Toggle}</div>
-    <h1>{t('welcome')}</h1>
-    <div className="doors">
-      <button className="door come" onClick={() => setView('in')}><b>{t('coming')}</b><span>{t('comingSub')}</span></button>
-      <button className="door leave" onClick={() => setView('out')}><b>{t('leaving')}</b><span>{t('leavingSub')}</span></button>
-    </div></main>;
+    <Standby t={t} lang={lang.lang} fresh={used.current} onFace={(p) => { setShot(p); setView('hello'); }} />
+    <Ways t={t} go={setView} /></main>;
   return <main className="narrow">
     <div className="bar"><button className="link" onClick={home}>{t('back')}</button>{Toggle}</div>
-    {view === 'in' ? <InForm t={t} e={e} lang={lang.lang} onSent={(r) => { setVisit(r.id); setSlip(r); setView(r.status === 'approved' ? 'approved' : 'waiting'); }} /> : <OutForm t={t} e={e} lang={lang.lang} onDone={(r) => { setSlip(r); setView('bye'); }} />}
+    {view === 'in' ? <InForm t={t} e={e} lang={lang.lang} first={shot} onIdle={home} onNoFlat={() => setView('noflat')} onSent={(r) => { setVisit(r.id); setSlip(r); setView(r.status === 'pending' ? 'waiting' : r.status); }} /> : <OutForm t={t} e={e} lang={lang.lang} onOwner={() => setView('residentOut')} onDone={(r) => { setSlip(r); setView('bye'); }} />}
   </main>;
 }
 
 // Step 1: camera and photo. Step 2: the visitor's details, asked aloud and filled in by voice or by hand.
-function InForm({ t, e, lang, onSent }) {
-  const [flats, setFlats] = useState(null), [photo, setPhoto] = useState(null), [step, setStep] = useState(1);
+function Ways({ t, go }) {
+  return <div className="doors"><button className="door come" onClick={() => go('in')}><b>{t('coming')}</b></button><button className="door own" onClick={() => go('resident')}><b>{t('iOwner')}</b></button><button className="door leave" onClick={() => go('out')}><b>{t('leaving')}</b></button></div>;
+}
+
+// A resident only says the flat number. The PIN is asked for only when the admin requires approval.
+function Resident({ t, e, lang, way, photo, onDone, onIdle, onNoFlat }) {
+  const [flats, setFlats] = useState(null), [on, setOn] = useState(false), [heard, setHeard] = useState(''), [error, setError] = useState(''), [need, setNeed] = useState(null), [pin, setPin] = useState('');
+  const ctl = useRef(null);
+  const quiet = () => { ctl.current?.abort(); hush(); setOn(false); };
+  const pass = async (flat, code) => {
+    quiet(); setError('');
+    try { onDone(await api('/api/visits/resident', 'POST', { flatId: flat.id, way, photo, pin: code })); }
+    catch (x) { setPin(''); if (x.message === 'pin') { setNeed(flat); say(t('enterPin'), lang); } else setError(e(x.message)); }
+  };
+  useEffect(() => { api('/api/flats').then(setFlats, (x) => setError(e(x.message))); const id = setTimeout(onIdle, 60000); return () => { clearTimeout(id); quiet(); }; }, []);
+  useEffect(() => {
+    if (!flats) return;
+    const c = (ctl.current = new AbortController());
+    (async () => {
+      let ask = t('askFlat'), wrong = 0;
+      for (let i = 0; i < 5; i++) {
+        setOn(false); await say(ask, lang);
+        if (c.signal.aborted || !canListen()) return;
+        setOn(true);
+        const said = await listen(lang, c.signal, { enough: (g) => parse.room(g, flats), onHeard: setHeard });
+        if (c.signal.aborted) return;
+        const flat = said.map((g) => parse.room(g, flats)).find(Boolean);
+        if (flat) return pass(flat);
+        const n = said.length ? parse.digits(said[0]) : '';
+        if (n.length >= 2) { if (++wrong === 3) return onNoFlat(); ask = `${t('noSuch')} ${[...n].join(' ')}. ${t('askFlat')}`; } else ask = `${t('sayAgain')} ${t('askFlat')}`;
+      }
+    })().catch(() => setOn(false));
+    return () => c.abort();
+  }, [flats]);
+  const press = (k) => { const n = k === 'del' ? pin.slice(0, -1) : (pin + k).slice(0, 6); setPin(n); setError(''); };
+  if (need) return <section className="step out"><h1>{t('flat')} {need.number}</h1><p>{t('enterPin')}</p><div className="dots">{'●'.repeat(pin.length) || '–'}</div><p className="error" role="alert">{error}</p><Keys t={t} press={press} /><button className="primary" disabled={pin.length < 4} onClick={() => pass(need, pin)}>{t('done')}</button></section>;
+  return <section className="step"><h1>{t('askFlat')}</h1>
+    <p className="note" role="status">{on ? t('listening') : ''}{heard && ` ${t('heard')}: ${heard}`}</p><p className="error" role="alert">{error}</p>
+    <div className="flats">{(flats ?? []).map((f) => <button key={f.id} className="pick" onClick={() => pass(f)}>{f.number}</button>)}</div></section>;
+}
+
+function Keys({ t, press }) {
+  return <div className="keys">{['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', 'del'].map((k, i) => k ? <button key={k} type="button" onClick={() => press(k)}>{k === 'del' ? t('erase') : k}</button> : <span key={i} />)}</div>;
+}
+
+// Always watching at the gate: starts by itself when someone stands in front of the camera.
+function Standby({ t, fresh, onFace }) {
+  const video = useRef(null), [on, setOn] = useState(null), [seen, setSeen] = useState(false), [hint, setHint] = useState('ready');
+  // Browsers only allow sound after the page was touched once.
+  useEffect(() => { setOn(navigator.userActivation?.hasBeenActive ?? true); }, []);
+  useEffect(() => {
+    if (!on) return;
+    let stream, lock, gone = false;
+    (async () => {
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } } });
+        if (gone) return stream.getTracks().forEach((x) => x.stop());
+        video.current.srcObject = stream;
+        lock = await navigator.wakeLock?.request('screen').catch(() => null);
+        if (gone) lock?.release();
+      } catch { if (!gone) setOn('off'); }
+    })();
+    return () => { gone = true; stream?.getTracks().forEach((x) => x.stop()); lock?.release(); };
+  }, [on]);
+  useEffect(() => {
+    if (!seen) return;
+    const v = video.current;
+    return watchFace(v, setHint, () => onFace(toJpeg(v, v.videoWidth, v.videoHeight)), fresh);
+  }, [seen]);
+  if (on === null || on === 'off') return on ? <p className="note">{t('noCam')}</p> : null;
+  if (!on) return <button className="arm" onClick={() => setOn(true)}>{t('startAuto')}</button>;
+  return <div className="standby"><div className={`view ${hint}`}><video ref={video} autoPlay playsInline muted onLoadedData={() => setSeen(true)} /></div><p role="status">{t(['ready', 'look', 'manual'].includes(hint) ? 'standHere' : `h_${hint}`)}</p></div>;
+}
+
+// Asks whether the person is coming in or going out.
+function Hello({ t, lang, photo, go, home }) {
+  const [on, setOn] = useState(false), [heard, setHeard] = useState('');
+  useEffect(() => {
+    const c = new AbortController();
+    const idle = setTimeout(home, 30000);
+    (async () => {
+      for (let i = 0; i < 2; i++) {
+        setOn(false); await say(t('askWay'), lang);
+        if (c.signal.aborted) return;
+        if (!canListen()) return;
+        setOn(true);
+        const said = await listen(lang, c.signal, { enough: parse.direction, onHeard: setHeard });
+        if (c.signal.aborted) return;
+        const way = said.map(parse.direction).find(Boolean);
+        if (way) return go(way);
+        // Something was said, but not which way: most people are arriving.
+        if (said.length && i) return go('in');
+      }
+      home();
+    })().catch(() => setOn(false));
+    return () => { clearTimeout(idle); c.abort(); hush(); };
+  }, []);
+  return <main className="gate hello"><div className="thumb"><img src={photo} alt="" /><div><h1>{t('welcome')}</h1><p role="status">{on ? t('listening') : t('askWay')}{heard && <small>{t('heard')}: {heard}</small>}</p></div></div>
+    <Ways t={t} go={go} /></main>;
+}
+
+function InForm({ t, e, lang, first, onSent, onIdle, onNoFlat }) {
+  const [flats, setFlats] = useState(null), [photo, setPhoto] = useState(first), [step, setStep] = useState(first ? 2 : 1);
   const [v, setV] = useState({ flatId: '', name: '', phone: '', purpose: '', reason: '' });
   const [error, setError] = useState(''), [busy, setBusy] = useState(false), [asking, setAsking] = useState(null), [heard, setHeard] = useState(''), [note, setNote] = useState('');
   const run = useRef(null), [left, setLeft] = useState(0);
@@ -76,6 +185,8 @@ function InForm({ t, e, lang, onSent }) {
 
   useEffect(() => { api('/api/flats').then(setFlats, (x) => setError(e(x.message))); return () => { run.current?.abort(); hush(); }; }, []);
   useEffect(() => { if (step === 2 && flats) talk(); }, [step, !!flats]);
+  // Nobody answering or typing: make room for the next visitor.
+  useEffect(() => { const id = setTimeout(onIdle, 90000); return () => clearTimeout(id); }, [v, heard, step]);
 
   // Asks each question aloud, listens, fills the box, then reads everything back.
   async function talk() {
@@ -84,7 +195,7 @@ function InForm({ t, e, lang, onSent }) {
     const ctl = (run.current = new AbortController()), off = () => ctl.signal.aborted;
     // Every answer is required: the same question comes again until it is understood.
     const ask = async (field, question, read) => {
-      let part = '', again = false;
+      let part = '', again = false, wrong = 0;
       for (let i = 0; i < 6; i++) {
         setAsking({ field, on: false });
         await say(again ? `${t('sayAgain')} ${question}` : question, lang);
@@ -93,6 +204,12 @@ function InForm({ t, e, lang, onSent }) {
         const guesses = await listen(lang, ctl.signal, { enough: field === 'room' || field === 'phone' ? read : null, onHeard: setHeard, quiet: field === 'phone' ? 3000 : 1500 });
         if (off()) return;
         for (const g of guesses) { const r = read(g); if (r) return r; }
+        // A room number that does not exist here: say so, and refuse after the third time.
+        const said = field === 'room' && guesses.length ? parse.digits(guesses[0]) : '';
+        if (said.length >= 2) {
+          if (++wrong === 3) { quiet(); onNoFlat(); return; }
+          question = `${t('noSuch')} ${[...said].join(' ')}. ${t('askRoom')}`; again = false; continue;
+        }
         // A phone number said in parts: keep the digits so far and ask for the rest.
         if (field === 'phone' && guesses.length) {
           const more = parse.digits(guesses[0]), whole = read(part + more);
@@ -110,8 +227,8 @@ function InForm({ t, e, lang, onSent }) {
     };
     try {
       const old = now.current;
-      // With a single flat there is nothing to ask. Answers already given are kept.
-      const room = flats.find((f) => String(f.id) === old.flatId) ?? (flats.length === 1 ? flats[0] : await ask('room', t('askRoom'), (g) => parse.room(g, flats)));
+      // Answers already given are kept.
+      const room = flats.find((f) => String(f.id) === old.flatId) ?? await ask('room', t('askRoom'), (g) => parse.room(g, flats));
       if (!room || off()) return; put({ flatId: String(room.id) });
       const name = old.name.trim() || await ask('name', t('askName'), parse.name);
       if (!name || off()) return; put({ name });
@@ -158,7 +275,7 @@ function InForm({ t, e, lang, onSent }) {
 }
 
 // Leaving: say or tap the last 4 digits of the phone number. No button to press.
-function OutForm({ t, e, lang, onDone }) {
+function OutForm({ t, e, lang, onOwner, onDone }) {
   const [d, setD] = useState(''), [error, setError] = useState(''), [choose, setChoose] = useState(null), [on, setOn] = useState(false);
   const ctl = useRef(null), busy = useRef(false);
   const quiet = () => { ctl.current?.abort(); ctl.current = null; hush(); setOn(false); };
@@ -189,6 +306,7 @@ function OutForm({ t, e, lang, onDone }) {
         setOn(true);
         const heard = await listen(lang, c.signal, { enough: four, onHeard: (x) => setD(parse.digits(x).slice(-4)) });
         if (c.signal.aborted) return;
+        if (heard.some((g) => parse.direction(g) === 'resident')) return onOwner();
         const hit = heard.map(four).find(Boolean);
         setOn(false);
         if (hit) { setD(hit); return send(hit); }
@@ -203,8 +321,9 @@ function OutForm({ t, e, lang, onDone }) {
     <h1>{t('last4')}</h1>
     <div className="code4" aria-live="polite">{[0, 1, 2, 3].map((i) => <span key={i}>{d[i] ?? ''}</span>)}</div>
     <p className="error" role="alert">{error}</p>
-    <div className="keys">{['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', 'del'].map((k, i) => k ? <button key={k} onClick={() => press(k)}>{k === 'del' ? t('erase') : k}</button> : <span key={i} />)}</div>
+    <Keys t={t} press={press} />
     <p className="note" role="status">{on ? t('listening') : ''}</p>
+    <button onClick={onOwner}>{t('iOwner')}</button>
   </section>;
 }
 

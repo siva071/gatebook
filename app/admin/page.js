@@ -17,7 +17,7 @@ export default function Admin() {
   useEffect(() => {
     if (!s.me) return;
     const go = () => api('/api/visits?as=admin').then(([v]) => {
-      if (v && newest.current !== null && v.id > newest.current) notify(v.name, noteOf(v, v.flat, lang.lang, why));
+      if (v && v.purpose !== 'resident' && newest.current !== null && v.id > newest.current) notify(v.name, noteOf(v, v.flat, lang.lang, why));
       newest.current = v?.id ?? 0;
     }, () => {});
     go(); const id = setInterval(go, 5000);
@@ -95,14 +95,17 @@ function Visitors({ lang: { t, why }, bad, flats, setOpen, flat }) {
 
 function Record({ v, lang: { t, why, lang }, bad, setOpen, close }) {
   const box = useRef(null), [past, setPast] = useState([]), [now, setNow] = useState(v);
-  useEffect(() => { box.current.showModal(); api(`/api/visits?as=admin&phone=${v.phone}`).then(setPast, bad); }, []);
+  useEffect(() => { box.current.showModal(); if (v.phone) api(`/api/visits?as=admin&phone=${v.phone}`).then(setPast, bad); }, []);
   const out = async () => { try { const r = await api(`/api/visits/${v.id}`, 'PATCH', { decision: 'out' }); setNow({ ...now, ...r }); } catch (x) { close(); bad(x); } };
-  const rows = [['flat', now.flat], ['residentOf', now.resident], ['purpose', why(now.purpose)], ['phone', <a key="p" href={`tel:+91${now.phone}`}>{now.phone}</a>], ['asked', time(now.requested_at)], ['in', time(now.in_at)], ['out', now.in_at && !now.out_at ? t('stillIn') : time(now.out_at)], ...(now.in_at ? [['stayed', stay(now)]] : [])];
+  const block = async () => { try { setNow({ ...now, ...(await api('/api/blocked', 'POST', { phone: now.phone, blocked: !now.blocked })) }); } catch (x) { close(); bad(x); } };
+  const rows = [['flat', now.flat], ['residentOf', now.resident], ['purpose', why(now.purpose)], ...(now.phone ? [['phone', <a key="p" href={`tel:+91${now.phone}`}>{now.phone}</a>]] : []), ['asked', time(now.requested_at)], ['in', time(now.in_at)], ['out', now.in_at && !now.out_at ? t('stillIn') : time(now.out_at)], ...(now.in_at ? [['stayed', stay(now)]] : [])];
   return <dialog ref={box} onClose={close} onClick={(ev) => { if (ev.target === box.current) box.current.close(); }} aria-label={t('record')}><div tabIndex={-1} autoFocus>
     {now.has_photo && <img src={`/api/visits/${now.id}/photo`} alt="" />}
     <h2>{now.name}</h2><Tag v={now} t={t} />
     <p>{noteOf(now, now.flat, lang, why)}</p>
     <dl className="facts">{rows.map(([k, x]) => <div key={k}><dt>{t(k)}</dt><dd>{x}</dd></div>)}</dl>
+    {now.blocked && <p className="error">{t('isBlocked')}</p>}
+    {now.phone && <button className={now.blocked ? '' : 'danger'} onClick={block}>{t(now.blocked ? 'unblock' : 'block')}</button>}
     {past.length > 1 && <><h3>{t('allVisits')} ({past.length})</h3><ul className="past">{past.map((x) => <li key={x.id}><button className="link" onClick={() => setOpen(x)}>{time(x.requested_at)}</button> {t('flat')} {x.flat}, {why(x.purpose)}</li>)}</ul></>}
     <div className="pair">{now.in_at && !now.out_at ? <button className="primary" onClick={out}>{t('markLeft')}</button> : <span />}<button onClick={() => box.current.close()}>{t('close')}</button></div>
   </div></dialog>;

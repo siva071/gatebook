@@ -21,11 +21,13 @@ export async function POST(req) {
   if (!/^[6-9]\d{9}$/.test(phone)) return err(400, 'phone');
   // guest, delivery, service, or the visitor's own words
   const purpose = String(b.purpose ?? '').trim().slice(0, 60);
-  if (!purpose) return err(400, 'missing');
+  if (!purpose || purpose === 'resident') return err(400, 'missing');
   const photo = b.photo || null;
   if (photo && (typeof photo !== 'string' || photo.length > 300000 || !/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(photo))) return err(400, 'photo');
+  const [bad] = await q('SELECT 1 FROM blocked WHERE phone=$1', [phone]);
+  const status = bad ? 'denied' : (await entryMode()) === 'auto' ? 'approved' : 'pending';
   const [row] = await q(`INSERT INTO visits (flat_id, name, phone, purpose, photo, status, in_at)
     SELECT id, $2, $3, $4, $5, $6::text, CASE WHEN $6::text='approved' THEN now() END FROM flats WHERE id=$1 AND active RETURNING id, status, in_at`,
-    [Number(b.flatId) || 0, name, phone, purpose, photo, (await entryMode()) === 'auto' ? 'approved' : 'pending']);
+    [Number(b.flatId) || 0, name, phone, purpose, photo, status]);
   return row ? Response.json(row, { status: 201 }) : err(400, 'flat');
 }

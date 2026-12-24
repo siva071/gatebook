@@ -13,7 +13,7 @@ export default function Owner() {
     try {
       const rows = await api('/api/visits');
       const first = seen.current.size === 0 && !loaded.current;
-      for (const v of rows) if (['pending', 'approved'].includes(v.status) && !seen.current.has(v.id)) {
+      for (const v of rows) if (v.purpose !== 'resident' && ['pending', 'approved'].includes(v.status) && !seen.current.has(v.id)) {
         seen.current.add(v.id);
         if (first && v.status !== 'pending') continue;
         navigator.vibrate?.([200, 100, 200]);
