@@ -24,6 +24,12 @@ https://codespaces.new/siva071/gatebook తెరిచి Create codespace న�
 
 `DATABASE_URL` ఖాళీగా ఉంటే లోకల్ PostgreSQL (PGlite) `.data` ఫోల్డర్‌లో నడుస్తుంది. నిజమైన వాడకానికి `.env.local` లో PostgreSQL అడ్రస్ ఇవ్వండి. టేబుల్స్ ఆటోమేటిక్‌గా తయారవుతాయి.
 
+## Vercel
+
+1. Vercel లో ఈ రిపోని Import చేసి, `ADMIN_PASSWORD` ఇవ్వండి (పొడవైనది, ఎక్కడా వాడనిది).
+2. Storage లో Neon (PostgreSQL) కనెక్ట్ చేయండి. `DATABASE_URL` ఆటోమేటిక్‌గా వస్తుంది. తర్వాత Redeploy చేయండి.
+3. `/admin` లో లాగిన్ అయితే ఫ్లాట్లు ట్యాబ్‌లో గేట్ పిన్ కనిపిస్తుంది.
+
 ## నిజమైన గేట్ దగ్గర పెట్టే ముందు
 
 - HTTPS తప్పనిసరి. లేకపోతే టాబ్లెట్ కెమెరా పనిచేయదు. HTTPS పెట్టాక `COOKIE_SECURE=1` ఇవ్వండి.

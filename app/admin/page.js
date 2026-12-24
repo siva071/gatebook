@@ -43,6 +43,7 @@ export default function Admin() {
         {!visits.length && <p className="note">{t(flats.length ? 'none' : 'noFlats')}</p>}</div>
     </> : <>
       {pin && <section className="pin" role="status"><p>{t('flat')} {pin.number}</p><strong>{pin.pin}</strong><p>{t('pinOnce')}</p><button onClick={() => setPin(null)}>{t('done')}</button></section>}
+      <p>{t('gatePin')}: <b>{s.me.gatePin}</b></p>
       <form className="filters" onSubmit={add}><label>{t('flat')}<input name="number" required maxLength={12} /></label><label>{t('resident')}<input name="resident" required maxLength={80} /></label><button className="primary">{t('addFlat')}</button></form>
       {flats.length ? <ul className="log">{flats.map((x) => <li key={x.id}><div><b>{x.number}</b><small>{x.resident}</small></div><span className="acts"><button onClick={() => act(() => api('/api/flats', 'PATCH', { id: x.id }))}>{t('reset')}</button><button className="danger" onClick={() => remove(x.id)}>{t(ask === x.id ? 'sure' : 'remove')}</button></span></li>)}</ul> : <p className="note">{t('noFlats')}</p>}
     </>}
