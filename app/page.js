@@ -79,28 +79,41 @@ function OutForm({ t, e, onDone }) {
     <p className="error" role="alert">{error}</p><button className="primary">{t('markOut')}</button></form>;
 }
 
+// Shrinks any picture (camera frame or photo file) to a small JPEG.
+function toJpeg(src, w, h) {
+  const c = document.createElement('canvas');
+  c.width = 480; c.height = Math.round(480 * h / w);
+  c.getContext('2d').drawImage(src, 0, 0, c.width, c.height);
+  return c.toDataURL('image/jpeg', 0.75);
+}
+
 function Camera({ t, photo, setPhoto }) {
-  const video = useRef(null), [ok, setOk] = useState(null);
+  const video = useRef(null), [state, setState] = useState('starting'), [turn, setTurn] = useState(0); // starting | on | denied | none
   useEffect(() => {
     let stream, gone = false;
+    const stop = () => stream?.getTracks().forEach((x) => x.stop());
+    setState('starting');
     (async () => {
       try {
-        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: 640, height: 480 } });
-        if (gone) return stream.getTracks().forEach((x) => x.stop());
-        video.current.srcObject = stream; setOk(true);
-      } catch { if (!gone) setOk(false); }
+        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } } });
+        if (gone) return stop();
+        video.current.srcObject = stream;
+      } catch (x) { if (!gone) setState(x?.name === 'NotAllowedError' ? 'denied' : 'none'); }
     })();
-    return () => { gone = true; stream?.getTracks().forEach((x) => x.stop()); };
-  }, []);
-  const snap = () => {
-    const v = video.current, c = document.createElement('canvas');
-    if (!v.videoWidth) return;
-    c.width = 400; c.height = Math.round(400 * v.videoHeight / v.videoWidth);
-    c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
-    setPhoto(c.toDataURL('image/jpeg', 0.75));
+    return () => { gone = true; stop(); };
+  }, [turn]);
+  const snap = () => { const v = video.current; if (v.videoWidth) setPhoto(toJpeg(v, v.videoWidth, v.videoHeight)); };
+  const fromFile = async (ev) => {
+    const file = ev.target.files?.[0]; if (!file) return;
+    try { const img = await createImageBitmap(file); setPhoto(toJpeg(img, img.width, img.height)); } catch { setState('none'); }
   };
-  if (ok === false) return <p className="note">{t('noCam')}</p>;
+  if (photo) return <div className="camera"><img src={photo} alt="" /><button type="button" onClick={() => { setPhoto(null); setTurn(turn + 1); }}>{t('retake')}</button></div>;
+  if (state === 'denied' || state === 'none') return <div className="camera">
+    <p className="note">{t(state === 'denied' ? 'camDenied' : 'noCam')}</p>
+    <button type="button" onClick={() => setTurn(turn + 1)}>{t('camRetry')}</button>
+    <label className="button">{t('photoFile')}<input type="file" accept="image/*" capture="user" onChange={fromFile} /></label>
+  </div>;
   return <div className="camera">
-    <video ref={video} autoPlay playsInline muted hidden={!!photo} />{photo && <img src={photo} alt="" />}
-    <button type="button" onClick={() => photo ? setPhoto(null) : snap()}>{t(photo ? 'retake' : 'photo')}</button></div>;
+    <video ref={video} autoPlay playsInline muted onLoadedData={() => setState('on')} />
+    <button type="button" disabled={state !== 'on'} onClick={snap}>{t(state === 'on' ? 'photo' : 'camWait')}</button></div>;
 }

@@ -14,7 +14,7 @@ fieldset{border:0;padding:0;margin:0;display:flex;flex-wrap:wrap;gap:8px}legend{
 .chip{position:relative}.chip input{position:absolute;inset:0;opacity:0;min-height:0}.chip span{padding:10px 16px;border:1px solid #81938a;border-radius:8px;background:var(--card)}
 .chip input:checked+span{background:var(--green);color:#fff;border-color:var(--green)}.chip input:focus-visible+span{outline:3px solid var(--gold);outline-offset:2px}
 .error{color:var(--red);font-weight:600;margin:0}.error:empty{display:none}.note{color:var(--soft)}
-.camera{display:grid;gap:8px}.camera video,.camera img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:8px;background:#20352d}[hidden]{display:none!important}
+.camera{display:grid;gap:8px}.camera video,.camera img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:8px;background:#20352d}.camera .button input{position:absolute;opacity:0;width:1px;min-height:1px;height:1px;padding:0}.camera .button:focus-within{outline:3px solid var(--gold);outline-offset:2px}.camera .note{margin:0}[hidden]{display:none!important}
 .gate{display:flex;flex-direction:column;padding:28px}.gate h1{font-size:clamp(2.6rem,7vw,4.6rem);margin:.1em 0 .5em}
 .doors{flex:1;display:grid;grid-template-columns:3fr 2fr;gap:16px}.door{flex-direction:column;align-items:flex-start;justify-content:flex-end;padding:28px;text-align:left;border:0;min-height:200px;border-radius:14px}
 .door b{font-size:clamp(2rem,5vw,3.6rem);line-height:1.4}.door span{font-weight:400;font-size:1.15rem}.come{background:var(--green);color:#fff}.leave{background:var(--gold)}
