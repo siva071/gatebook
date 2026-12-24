@@ -3,7 +3,7 @@ import { err, readJson, session } from '@/lib/auth';
 
 export async function GET(_req, { params }) {
   if (!(await session('gate'))) return err(401, 'login');
-  const [v] = await q(`SELECT ${STATUS} AS status FROM visits v WHERE id=$1`, [Number((await params).id) || 0]);
+  const [v] = await q(`SELECT ${STATUS} AS status, in_at FROM visits v WHERE id=$1`, [Number((await params).id) || 0]);
   return v ? Response.json(v) : err(404, 'not_found');
 }
 
@@ -14,6 +14,12 @@ export async function PATCH(req, { params }) {
     if (!(await session('gate'))) return err(401, 'login');
     await q(`UPDATE visits SET status='cancelled' WHERE id=$1 AND status='pending'`, [id]);
     return Response.json({ ok: true });
+  }
+  // The admin records an exit when a visitor left without doing it at the gate.
+  if (decision === 'out') {
+    if (!(await session('admin'))) return err(401, 'login');
+    const [v] = await q('UPDATE visits SET out_at=now() WHERE id=$1 AND in_at IS NOT NULL AND out_at IS NULL RETURNING out_at', [id]);
+    return v ? Response.json(v) : err(409, 'closed');
   }
   if (!['approved', 'denied'].includes(decision)) return err(400, 'missing');
   const s = await session('owner');

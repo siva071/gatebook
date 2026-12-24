@@ -4,9 +4,9 @@ An apartment gate register that works without a watchman. Next.js + PostgreSQL.
 
 - `/` gate tablet: takes the visitor's photo by itself once a whole face is in view, asks aloud for room, name, phone and reason, fills in the answers, reads them back and saves. On leaving, the visitor enters their phone number.
 - `/owner` resident: a short note about each visitor. When approval is required, also lets them in or not.
-- `/admin` latest visit note, register with photo, reason, in and out times, filters and CSV; rooms, PINs and the entry setting.
+- `/admin` for whoever runs the building. Today: who is inside, who came and left. Visitors: search, filters, CSV, and a full record for each visit. Flats: add flats, reset PINs. Settings: how entry is given, gate PIN, alerts.
 
-Entry is given as soon as the details are saved. To require the resident's approval instead, tick the setting on the Flats tab.
+Entry is given as soon as the details are saved. To require the resident's approval instead, change it under Settings.
 
 The app opens in English. The button at the top right switches to Telugu.
 
@@ -32,7 +32,7 @@ With `DATABASE_URL` empty, a local PostgreSQL (PGlite) runs from the `.data` fol
 
 1. Import this repository and set `ADMIN_PASSWORD` (long, not used anywhere else).
 2. Under Storage, connect Neon (PostgreSQL). `DATABASE_URL` is added for you. Then redeploy.
-3. Log in at `/admin`. The gate tablet PIN is on the Flats tab.
+3. Log in at `/admin`. The gate tablet PIN is under Settings.
 
 ## Before using it at a real gate
 

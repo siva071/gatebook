@@ -25,7 +25,7 @@ export async function POST(req) {
   const photo = b.photo || null;
   if (photo && (typeof photo !== 'string' || photo.length > 300000 || !/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(photo))) return err(400, 'photo');
   const [row] = await q(`INSERT INTO visits (flat_id, name, phone, purpose, photo, status, in_at)
-    SELECT id, $2, $3, $4, $5, $6::text, CASE WHEN $6::text='approved' THEN now() END FROM flats WHERE id=$1 AND active RETURNING id, status`,
+    SELECT id, $2, $3, $4, $5, $6::text, CASE WHEN $6::text='approved' THEN now() END FROM flats WHERE id=$1 AND active RETURNING id, status, in_at`,
     [Number(b.flatId) || 0, name, phone, purpose, photo, (await entryMode()) === 'auto' ? 'approved' : 'pending']);
   return row ? Response.json(row, { status: 201 }) : err(400, 'flat');
 }
