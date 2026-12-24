@@ -1,39 +1,40 @@
 # GateBook
 
-వాచ్‌మెన్ లేకుండా అపార్ట్‌మెంట్ గేట్ రిజిస్టర్. Next.js + PostgreSQL.
+An apartment gate register that works without a watchman. Next.js + PostgreSQL.
 
-## మొదలుపెట్టడం (Node.js 20.9 లేదా కొత్తది కావాలి)
+- `/` gate tablet: the visitor takes a photo, then gives room number, name, phone and reason. On leaving they enter their phone number.
+- `/owner` resident: sees who is at the gate and lets them in or not. A request closes after 5 minutes without an answer.
+- `/admin` register with photo, reason, in and out times, filters and CSV download; add rooms and reset PINs.
+
+The app opens in English. The button at the top right switches to Telugu.
+
+## Run it locally (Node.js 20.9 or newer)
 
 ```
 npm install
-npm run setup     # అడ్మిన్ పాస్‌వర్డ్, గేట్ పిన్ చూపిస్తుంది
+npm run setup     # shows the admin password and gate PIN
 npm run dev
 ```
 
-1. http://localhost:3000/admin తెరిచి ఫ్లాట్లు చేర్చండి. ప్రతి ఫ్లాట్‌కి ఒక పిన్ వస్తుంది.
-2. http://localhost:3000 గేట్ టాబ్లెట్ స్క్రీన్. గేట్ పిన్‌తో ఒకసారి లాగిన్ చేయండి.
-3. http://localhost:3000/owner ఓనర్ స్క్రీన్. ఫ్లాట్ నంబర్, పిన్‌తో లాగిన్.
+Open http://localhost:3000/admin first and add a room.
 
-ఒకే కంప్యూటర్‌లో మూడు ట్యాబ్‌లలో మొత్తం ట్రై చేయవచ్చు.
+## Run it in GitHub
 
-## GitHub లోనే రన్ చేయడం (ఏమీ ఇన్‌స్టాల్ చేయకుండా)
+Open https://codespaces.new/siva071/gatebook and choose Create codespace. The admin password and gate PIN appear in the terminal. For trying out only: the app stops when the codespace stops.
 
-https://codespaces.new/siva071/gatebook తెరిచి Create codespace నొక్కండి. కొన్ని నిమిషాల్లో యాప్ తెరుచుకుంటుంది. అడ్మిన్ పాస్‌వర్డ్, గేట్ పిన్ కింద టెర్మినల్‌లో కనిపిస్తాయి. ఇది ట్రై చేయడానికి మాత్రమే, Codespace ఆగితే యాప్ కూడా ఆగుతుంది.
+## Database
 
-## డేటాబేస్
-
-`DATABASE_URL` ఖాళీగా ఉంటే లోకల్ PostgreSQL (PGlite) `.data` ఫోల్డర్‌లో నడుస్తుంది. నిజమైన వాడకానికి `.env.local` లో PostgreSQL అడ్రస్ ఇవ్వండి. టేబుల్స్ ఆటోమేటిక్‌గా తయారవుతాయి.
+With `DATABASE_URL` empty, a local PostgreSQL (PGlite) runs from the `.data` folder. For real use, set `DATABASE_URL`. Tables are created automatically.
 
 ## Vercel
 
-1. Vercel లో ఈ రిపోని Import చేసి, `ADMIN_PASSWORD` ఇవ్వండి (పొడవైనది, ఎక్కడా వాడనిది).
-2. Storage లో Neon (PostgreSQL) కనెక్ట్ చేయండి. `DATABASE_URL` ఆటోమేటిక్‌గా వస్తుంది. తర్వాత Redeploy చేయండి.
-3. `/admin` లో లాగిన్ అయితే ఫ్లాట్లు ట్యాబ్‌లో గేట్ పిన్ కనిపిస్తుంది.
+1. Import this repository and set `ADMIN_PASSWORD` (long, not used anywhere else).
+2. Under Storage, connect Neon (PostgreSQL). `DATABASE_URL` is added for you. Then redeploy.
+3. Log in at `/admin`. The gate tablet PIN is on the Flats tab.
 
-## నిజమైన గేట్ దగ్గర పెట్టే ముందు
+## Before using it at a real gate
 
-- HTTPS తప్పనిసరి. లేకపోతే టాబ్లెట్ కెమెరా పనిచేయదు. HTTPS పెట్టాక `COOKIE_SECURE=1` ఇవ్వండి.
-- PostgreSQL వాడండి, బ్యాకప్ పెట్టండి. `npm run build`, తర్వాత `npm start`.
-- ఓనర్ పేజీ తెరిచి ఉంటేనే కొత్త విజిటర్ కనిపిస్తారు. మూసి ఉన్న ఫోన్‌కి నోటిఫికేషన్ ఇంకా లేదు.
-- గేట్ తాళం ఇంకా కనెక్ట్ కాలేదు. ఇన్ టైమ్ అంటే ఓనర్ అనుమతి ఇచ్చిన సమయం.
-- విజిటర్ల ఫోటో, ఫోన్ నంబర్ సేవ్ అవుతాయి. వాళ్ళకి ఆ విషయం చెప్పండి, ఎన్ని రోజులు ఉంచాలో నిర్ణయించండి.
+- The camera needs HTTPS. Vercel provides it. On your own server, also set `COOKIE_SECURE=1`.
+- Residents see a visitor only while their page is open. There is no notification to a closed phone yet.
+- The gate lock is not connected. The in time is when the resident approved.
+- Photos and phone numbers are stored. Tell visitors, and decide how long to keep them.

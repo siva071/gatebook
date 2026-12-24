@@ -4,7 +4,7 @@ import { api, Login, statusOf, time, useLang, useSession } from '@/lib/ui';
 
 export default function Owner() {
   const lang = useLang(), s = useSession('owner');
-  const { t, e, Toggle } = lang;
+  const { t, e, why, Toggle } = lang;
   const [visits, setVisits] = useState([]), [error, setError] = useState(''), [perm, setPerm] = useState('granted');
   const seen = useRef(new Set());
   useEffect(() => { setPerm('Notification' in window ? Notification.permission : 'unsupported'); }, []);
@@ -16,7 +16,7 @@ export default function Owner() {
         seen.current.add(v.id);
         navigator.vibrate?.([200, 100, 200]);
         // Android Chrome does not allow this constructor; the page itself still updates.
-        try { if (Notification.permission === 'granted') new Notification(`${v.name}: ${t('atGate')}`, { body: t(v.purpose) }); } catch {}
+        try { if (Notification.permission === 'granted') new Notification(`${v.name}: ${t('atGate')}`, { body: why(v.purpose) }); } catch {}
       }
       setVisits(rows); setError('');
     } catch (x) { x.message === 'login' ? s.expired() : setError(e(x.message)); }
@@ -39,11 +39,11 @@ export default function Owner() {
       : waiting.map((v) => <section key={v.id} className="request">
         {v.has_photo && <img src={`/api/visits/${v.id}/photo`} alt="" />}
         <p>{t('atGate')}</p><h1>{v.name}</h1>
-        <p>{t(v.purpose)}, <a href={`tel:+91${v.phone}`}>{v.phone}</a></p>
+        <p>{why(v.purpose)}, <a href={`tel:+91${v.phone}`}>{v.phone}</a></p>
         <div className="pair"><button className="primary" onClick={() => decide(v.id, 'approved')}>{t('approve')}</button><button className="danger" onClick={() => decide(v.id, 'denied')}>{t('deny')}</button></div>
       </section>)}</div>
     {perm === 'default' && <button onClick={async () => setPerm(await Notification.requestPermission())}>{t('alerts')}</button>}
-    {old.length > 0 && <><h2>{t('history')}</h2><ul className="log">{old.map((v) => <li key={v.id}><div><b>{v.name}</b><small>{t(v.purpose)}</small></div>
+    {old.length > 0 && <><h2>{t('history')}</h2><ul className="log">{old.map((v) => <li key={v.id}><div><b>{v.name}</b><small>{why(v.purpose)}</small></div>
       <div><span className={`tag ${statusOf(v)}`}>{t(statusOf(v))}</span><small>{v.in_at ? `${time(v.in_at)} → ${time(v.out_at)}` : time(v.requested_at)}</small></div></li>)}</ul></>}
   </main>;
 }

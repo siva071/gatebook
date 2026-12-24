@@ -4,7 +4,7 @@ import { api, Login, statusOf, time, useLang, useSession } from '@/lib/ui';
 
 export default function Admin() {
   const lang = useLang(), s = useSession('admin');
-  const { t, e, Toggle } = lang;
+  const { t, e, why, Toggle } = lang;
   const [tab, setTab] = useState('register'), [flats, setFlats] = useState([]), [visits, setVisits] = useState([]);
   const [f, setF] = useState({ from: '', to: '', flat: '', inside: '' }), [error, setError] = useState(''), [pin, setPin] = useState(null), [ask, setAsk] = useState(null);
   const query = new URLSearchParams(Object.entries(f).filter(([, v]) => v)).toString();
@@ -38,8 +38,8 @@ export default function Admin() {
         <a className="button" href={`/api/visits/export?${query}`}>{t('csv')}</a>
         <label className="check"><input type="checkbox" checked={!!f.inside} onChange={set('inside')} />{t('insideOnly')}</label>
       </div>
-      <div className="scroll"><table><thead><tr><th>{t('flat')}</th><th>{t('visitor')}</th><th>{t('phone')}</th><th>{t('in')}</th><th>{t('out')}</th><th>{t('status')}</th></tr></thead>
-        <tbody>{visits.map((v) => <tr key={v.id}><td><b>{v.flat}</b></td><td><div className="who">{v.has_photo ? <img src={`/api/visits/${v.id}/photo`} alt="" loading="lazy" /> : <i />}<div>{v.name}<small>{t(v.purpose)}</small></div></div></td><td>{v.phone}</td><td>{time(v.in_at)}</td><td>{time(v.out_at)}</td><td><span className={`tag ${statusOf(v)}`}>{t(statusOf(v))}</span></td></tr>)}</tbody></table>
+      <div className="scroll"><table><thead><tr><th>{t('flat')}</th><th>{t('visitor')}</th><th>{t('purpose')}</th><th>{t('phone')}</th><th>{t('in')}</th><th>{t('out')}</th><th>{t('status')}</th></tr></thead>
+        <tbody>{visits.map((v) => <tr key={v.id}><td><b>{v.flat}</b></td><td><div className="who">{v.has_photo ? <img src={`/api/visits/${v.id}/photo`} alt="" loading="lazy" /> : <i />}<div>{v.name}</div></div></td><td>{why(v.purpose)}</td><td>{v.phone}</td><td>{time(v.in_at)}</td><td>{time(v.out_at)}</td><td><span className={`tag ${statusOf(v)}`}>{t(statusOf(v))}</span></td></tr>)}</tbody></table>
         {!visits.length && <p className="note">{t(flats.length ? 'none' : 'noFlats')}</p>}</div>
     </> : <>
       {pin && <section className="pin" role="status"><p>{t('flat')} {pin.number}</p><strong>{pin.pin}</strong><p>{t('pinOnce')}</p><button onClick={() => setPin(null)}>{t('done')}</button></section>}
