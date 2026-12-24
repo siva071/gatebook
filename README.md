@@ -2,7 +2,7 @@
 
 An apartment gate register that works without a watchman. Next.js + PostgreSQL.
 
-- `/` gate tablet: takes the visitor's photo by itself once a whole face is in view, asks aloud for room, name, phone and reason, fills in the answers, reads them back and saves. On leaving, the visitor enters their phone number.
+- `/` gate tablet: takes the visitor's photo by itself once a whole face is in view, asks aloud for room, name, phone and reason, fills in the answers, and saves at once. On leaving, the visitor says or taps the last 4 digits of their phone number.
 - `/owner` resident: a short note about each visitor. When approval is required, also lets them in or not.
 - `/admin` for whoever runs the building. Today: who is inside, who came and left. Visitors: search, filters, CSV, and a full record for each visit. Flats: add flats, reset PINs. Settings: how entry is given, gate PIN, alerts.
 
