@@ -134,7 +134,7 @@ function Standby({ t, fresh, onFace }) {
         setMany((await cameras()).length > 1);
         lock = await navigator.wakeLock?.request('screen').catch(() => null);
         if (gone) lock?.release();
-      } catch (x) { if (!gone) setState(x?.name === 'NotAllowedError' ? 'denied' : 'none'); }
+      } catch (x) { if (!gone) setState(x?.name === 'NotAllowedError' ? 'denied' : x?.name === 'TimeoutError' ? 'stuck' : 'none'); }
     })();
     return () => { gone = true; stream?.getTracks().forEach((x) => x.stop()); lock?.release(); };
   }, [turn]);
@@ -144,7 +144,7 @@ function Standby({ t, fresh, onFace }) {
     return watchFace(v, setHint, () => onFace(toJpeg(v, v.videoWidth, v.videoHeight)), fresh);
   }, [state]);
   const swap = async () => { await nextCamera(video.current?.srcObject); setTurn(turn + 1); };
-  if (state === 'denied' || state === 'none') return <div className="standby"><p role="status">{t(state === 'denied' ? 'camDenied' : 'camBusy')}</p><button className="primary" onClick={() => setTurn(turn + 1)}>{t('camRetry')}</button>{many && <button onClick={swap}>{t('camSwap')}</button>}</div>;
+  if (['denied', 'none', 'stuck'].includes(state)) return <div className="standby"><p role="status">{t(state === 'denied' ? 'camDenied' : state === 'stuck' ? 'camStuck' : 'camBusy')}</p><button className="primary" onClick={() => setTurn(turn + 1)}>{t('camRetry')}</button>{many && <button onClick={swap}>{t('camSwap')}</button>}</div>;
   return <div className="standby"><div className={`view ${hint}`}><video ref={video} autoPlay playsInline muted onLoadedData={() => setState('on')} /></div>
     <p role="status">{t(state !== 'on' ? 'camWait' : ['ready', 'look', 'manual'].includes(hint) ? 'standHere' : `h_${hint}`)}</p>
     {(many || silent) && <div className="acts">{silent && <button>{t('soundOn')}</button>}{many && <button onClick={swap}>{t('camSwap')}</button>}</div>}</div>;
@@ -362,7 +362,7 @@ function Camera({ t, lang, onPhoto, onSkip }) {
         stream = await openCamera();
         if (gone) return stop();
         video.current.srcObject = stream;
-      } catch (x) { if (!gone) setState(x?.name === 'NotAllowedError' ? 'denied' : 'none'); }
+      } catch (x) { if (!gone) setState(x?.name === 'NotAllowedError' ? 'denied' : x?.name === 'TimeoutError' ? 'stuck' : 'none'); }
     })();
     return () => { gone = true; stop(); };
   }, [turn]);
@@ -376,8 +376,8 @@ function Camera({ t, lang, onPhoto, onSkip }) {
     const file = ev.target.files?.[0]; if (!file) return;
     try { const img = await createImageBitmap(file); onPhoto(toJpeg(img, img.width, img.height)); } catch { setState('none'); }
   };
-  if (state === 'denied' || state === 'none') return <div className="camera">
-    <p className="note">{t(state === 'denied' ? 'camDenied' : 'noCam')}</p>
+  if (['denied', 'none', 'stuck'].includes(state)) return <div className="camera">
+    <p className="note">{t(state === 'denied' ? 'camDenied' : state === 'stuck' ? 'camStuck' : 'noCam')}</p>
     <button type="button" onClick={() => setTurn(turn + 1)}>{t('camRetry')}</button>
     <label className="button">{t('photoFile')}<input type="file" accept="image/*" capture="user" onChange={fromFile} /></label>
     <button type="button" className="link" onClick={onSkip}>{t('noPhoto')}</button>
