@@ -40,3 +40,4 @@ nav .primary{margin-left:auto}
 .latest{display:flex;gap:16px;align-items:center;background:var(--card);border:2px solid var(--gold);border-radius:14px;padding:14px;margin-bottom:16px}.latest img{width:96px;height:72px;object-fit:cover;border-radius:8px}.latest p{margin:0;font-size:1.15rem;font-weight:600}
 .alerts,.setting{margin-bottom:20px}.log .who{flex:1 1 220px;min-width:0}.log li>.who:last-child{text-align:left}
 .else{margin-top:32px;padding-top:20px;border-top:1px solid var(--line);display:flex;flex-wrap:wrap;gap:12px}.else p{flex-basis:100%;margin:0}
+.mic small{color:var(--ink);font-size:1rem}

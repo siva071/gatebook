@@ -57,7 +57,7 @@ export default function Gate() {
 function InForm({ t, e, lang, onSent }) {
   const [flats, setFlats] = useState(null), [photo, setPhoto] = useState(null), [step, setStep] = useState(1);
   const [v, setV] = useState({ flatId: '', name: '', phone: '', purpose: 'guest', reason: '' });
-  const [error, setError] = useState(''), [busy, setBusy] = useState(false), [asking, setAsking] = useState(null), [note, setNote] = useState('');
+  const [error, setError] = useState(''), [busy, setBusy] = useState(false), [asking, setAsking] = useState(null), [heard, setHeard] = useState(''), [note, setNote] = useState('');
   const run = useRef(null), [left, setLeft] = useState(0);
   const put = (x) => setV((old) => ({ ...old, ...x }));
   const quiet = () => { run.current?.abort(); run.current = null; hush(); setAsking(null); setLeft(0); };
@@ -77,14 +77,15 @@ function InForm({ t, e, lang, onSent }) {
         setAsking({ field, on: false });
         await say(i ? `${t('sayAgain')} ${question}` : question, lang);
         if (off()) return;
-        setAsking({ field, on: true });
-        const guesses = await listen(lang, ctl.signal);
+        setAsking({ field, on: true }); setHeard('');
+        const guesses = await listen(lang, ctl.signal, { enough: field === 'room' || field === 'phone' ? read : null, onHeard: setHeard, quiet: field === 'phone' ? 3000 : 1500 });
         if (off()) return;
         for (const g of guesses) { const r = read(g); if (r) return r; }
       }
     };
     try {
-      const room = await ask('room', t('askRoom'), (g) => parse.room(g, flats));
+      // With a single flat there is nothing to ask.
+      const room = flats.length === 1 ? flats[0] : await ask('room', t('askRoom'), (g) => parse.room(g, flats));
       if (off()) return; if (room) { got.room = room.number; put({ flatId: String(room.id) }); }
       const name = await ask('name', t('askName'), parse.name);
       if (off()) return; if (name) { got.name = name; put({ name }); }
@@ -120,7 +121,7 @@ function InForm({ t, e, lang, onSent }) {
   return <form ref={form} onSubmit={submit} onPointerDown={() => { if (left) quiet(); }} autoComplete="off">
     <h1>{t('details')}</h1>
     {photo && <div className="thumb"><img src={photo} alt="" /><button type="button" onClick={() => { quiet(); setPhoto(null); setStep(1); }}>{t('retake')}</button></div>}
-    {asking ? <div className="mic" role="status"><b>{t(asking.on ? 'listening' : 'speaking')}</b><button type="button" onClick={quiet}>{t('typeInstead')}</button></div>
+    {asking ? <div className="mic" role="status"><div><b>{t(asking.on ? 'listening' : 'speaking')}</b>{heard && <small>{t('heard')}: {heard}</small>}</div><button type="button" onClick={quiet}>{t('typeInstead')}</button></div>
       : <><p className="note" role="status">{note}</p>{canListen() && <button type="button" onClick={talk}>{t('voiceStart')}</button>}</>}
     <label className={lit('room')}>{t('room')}<select name="flatId" required value={v.flatId} onChange={(ev) => byHand({ flatId: ev.target.value })}><option value="" disabled>{t('pick')}</option>{(flats ?? []).map((f) => <option key={f.id} value={f.id}>{f.number}</option>)}</select></label>
     <label className={lit('name')}>{t('name')}<input name="name" required maxLength={80} value={v.name} onChange={(ev) => byHand({ name: ev.target.value })} /></label>
