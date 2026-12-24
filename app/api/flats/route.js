@@ -1,5 +1,5 @@
 import { q } from '@/lib/db';
-import { err, hashPin, newPin, readJson, session } from '@/lib/auth';
+import { cleared, err, hashPin, newPin, readJson, session } from '@/lib/auth';
 
 // The gate tablet only gets flat numbers, never residents' names.
 export async function GET() {
@@ -17,7 +17,9 @@ export async function POST(req) {
   const pin = newPin();
   const [row] = await q(`INSERT INTO flats (number, resident, pin_hash) VALUES ($1,$2,$3)
     ON CONFLICT (number) WHERE active DO NOTHING RETURNING id, number`, [number, resident, hashPin(pin)]);
-  return row ? Response.json({ ...row, pin }) : err(409, 'exists');
+  if (!row) return err(409, 'exists');
+  await cleared(`owner:${row.number}`);
+  return Response.json({ ...row, pin });
 }
 
 // Reset a flat's PIN
@@ -26,7 +28,9 @@ export async function PATCH(req) {
   const { id } = await readJson(req);
   const pin = newPin();
   const [row] = await q('UPDATE flats SET pin_hash=$2 WHERE id=$1 AND active RETURNING id, number', [Number(id) || 0, hashPin(pin)]);
-  return row ? Response.json({ ...row, pin }) : err(404, 'not_found');
+  if (!row) return err(404, 'not_found');
+  await cleared(`owner:${row.number}`);
+  return Response.json({ ...row, pin });
 }
 
 // Old visits stay in the register; the flat is only hidden.

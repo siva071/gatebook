@@ -3,7 +3,7 @@ import { existsSync, writeFileSync } from 'node:fs';
 import { randomBytes, randomInt } from 'node:crypto';
 if (existsSync('.env.local')) { console.log('.env.local already exists. Your passwords are in it.'); process.exit(0); }
 const admin = randomBytes(6).toString('hex');
-const gate = String(randomInt(100000, 1000000));
+const gate = String(randomInt(0, 10000)).padStart(4, '0');
 writeFileSync('.env.local', `SESSION_SECRET=${randomBytes(32).toString('hex')}
 ADMIN_PASSWORD=${admin}
 GATE_PIN=${gate}

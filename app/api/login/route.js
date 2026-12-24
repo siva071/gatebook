@@ -26,7 +26,7 @@ export async function POST(req) {
     if (!(await allowTry(key))) return err(429, 'locked');
     ok = checkPin(String(secret).trim(), row.pin_hash);
   } else {
-    if (!(await allowTry(key))) return err(429, 'locked');
+    if (!(await allowTry(key, role === 'admin' ? 15 : 1440))) return err(429, 'locked');
     const want = (role === 'gate' ? await gatePin() : process.env.ADMIN_PASSWORD ?? '').trim();
     if (!want) return err(503, 'not_set');
     ok = await same(String(secret).trim(), want);
