@@ -25,11 +25,13 @@ export default function Admin() {
   const set = (k) => (ev) => setF({ ...f, [k]: ev.target.type === 'checkbox' ? (ev.target.checked ? '1' : '') : ev.target.value });
   const act = async (fn) => { setError(''); try { const r = await fn(); if (r.pin) setPin(r); await loadFlats(); return true; } catch (x) { bad(x); } };
   const add = async (ev) => { ev.preventDefault(); const form = ev.currentTarget; if (await act(() => api('/api/flats', 'POST', Object.fromEntries(new FormData(form))))) form.reset(); };
+  const openGate = async () => { if (!flats.length) { setTab('flats'); return setError(t('noFlats')); } try { await api('/api/login', 'POST', { role: 'gate' }); location.href = '/?new=1'; } catch (x) { bad(x); } };
+  const showVisits = (number) => { setF({ from: '', to: '', flat: number, inside: '' }); setTab('register'); };
   const remove = (id) => { if (ask !== id) return setAsk(id); setAsk(null); act(() => api(`/api/flats?id=${id}`, 'DELETE')); };
 
   return <main className="wide">
     <div className="bar"><b className="brand">GateBook</b><span>{Toggle} <button className="link" onClick={s.logout}>{t('logout')}</button></span></div>
-    <nav>{['register', 'flats'].map((k) => <button key={k} aria-current={tab === k ? 'page' : undefined} onClick={() => setTab(k)}>{t(k)}</button>)}</nav>
+    <nav>{['register', 'flats'].map((k) => <button key={k} aria-current={tab === k ? 'page' : undefined} onClick={() => setTab(k)}>{t(k)}</button>)}<button className="primary" onClick={openGate}>{t('addVisitor')}</button></nav>
     <p className="error" role="alert">{error}</p>
     {tab === 'register' ? <>
       <div className="filters">
@@ -45,7 +47,7 @@ export default function Admin() {
       {pin && <section className="pin" role="status"><p>{t('flat')} {pin.number}</p><strong>{pin.pin}</strong><p>{t('pinOnce')}</p><button onClick={() => setPin(null)}>{t('done')}</button></section>}
       <p>{t('gatePin')}: <b>{s.me.gatePin}</b></p>
       <form className="filters" onSubmit={add}><label>{t('flat')}<input name="number" required maxLength={12} /></label><label>{t('resident')}<input name="resident" required maxLength={80} /></label><button className="primary">{t('addFlat')}</button></form>
-      {flats.length ? <ul className="log">{flats.map((x) => <li key={x.id}><div><b>{x.number}</b><small>{x.resident}</small></div><span className="acts"><button onClick={() => act(() => api('/api/flats', 'PATCH', { id: x.id }))}>{t('reset')}</button><button className="danger" onClick={() => remove(x.id)}>{t(ask === x.id ? 'sure' : 'remove')}</button></span></li>)}</ul> : <p className="note">{t('noFlats')}</p>}
+      {flats.length ? <ul className="log">{flats.map((x) => <li key={x.id}><div><b>{x.number}</b><small>{x.resident}</small></div><span className="acts"><button onClick={() => showVisits(x.number)}>{t('visitors')}</button><button onClick={() => act(() => api('/api/flats', 'PATCH', { id: x.id }))}>{t('reset')}</button><button className="danger" onClick={() => remove(x.id)}>{t(ask === x.id ? 'sure' : 'remove')}</button></span></li>)}</ul> : <p className="note">{t('noFlats')}</p>}
     </>}
   </main>;
 }

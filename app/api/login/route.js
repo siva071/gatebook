@@ -11,6 +11,11 @@ export async function GET(req) {
 
 export async function POST(req) {
   const { role, flat, secret } = await readJson(req);
+  // A logged-in admin may open the gate screen on this device without the gate PIN.
+  if (role === 'gate' && !secret && await session('admin')) {
+    await startSession('gate');
+    return Response.json({ ok: true });
+  }
   if (!['gate', 'owner', 'admin'].includes(role) || !secret) return err(400, 'missing');
   const number = String(flat ?? '').trim().toUpperCase();
   const key = role === 'owner' ? `owner:${number.slice(0, 12)}` : role;

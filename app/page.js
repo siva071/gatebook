@@ -8,6 +8,8 @@ export default function Gate() {
   const [view, setView] = useState('home'); // home | in | out | waiting | approved | denied | expired | bye
   const [visit, setVisit] = useState(null);
   const home = () => { setView('home'); setVisit(null); };
+  // Opened from the admin page: go straight to a new visitor.
+  useEffect(() => { if (new URLSearchParams(location.search).get('new')) { setView('in'); history.replaceState(null, '', '/'); } }, []);
 
   useEffect(() => {
     if (view !== 'waiting' || !visit) return;
